@@ -1,0 +1,92 @@
+name: Release
+
+# A version tag publishes a release. Started by hand, it only builds.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - name: Tag matches package.json
+        if: github.ref_type == 'tag'
+        run: test "$GITHUB_REF_NAME" = "v$(jq -r .version package.json)"
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+
+  build:
+    needs: check
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macos_arm64, runner: macos-15, target: aarch64-apple-darwin, bundles: "app,dmg" }
+          - { name: macos_x64, runner: macos-15, target: x86_64-apple-darwin, bundles: "app,dmg" }
+          - { name: windows_x64, runner: windows-2025, target: x86_64-pc-windows-msvc, bundles: nsis }
+          - { name: windows_arm64, runner: windows-2025, target: aarch64-pc-windows-msvc, bundles: nsis }
+          - { name: linux_x64, runner: ubuntu-24.04, target: x86_64-unknown-linux-gnu, bundles: "deb,appimage" }
+          - { name: linux_arm64, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, bundles: "deb,appimage" }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev libssl-dev libxdo-dev patchelf file xdg-utils
+      - run: rustup target add ${{ matrix.target }}
+      - run: bun install --frozen-lockfile
+      - name: Build
+        env:
+          MS_CLIENT_ID: ${{ secrets.MS_CLIENT_ID }}
+        run: |
+          test -n "$MS_CLIENT_ID" || { echo "::error::The secret MS_CLIENT_ID is missing"; exit 1; }
+          bun run tauri build --ci --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} -- --locked
+      - name: Rename bundles
+        run: |
+          mkdir release
+          for ext in dmg exe AppImage deb; do
+            for file in src-tauri/target/${{ matrix.target }}/release/bundle/*/*."$ext"; do
+              if [ -f "$file" ]; then cp "$file" "release/Hakito_${{ matrix.name }}.$ext"; fi
+            done
+          done
+          ls -l release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.name }}
+          path: release/*
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: release
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(ls release | wc -l)" -eq 8
+          gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "Hakito ${GITHUB_REF_NAME#v}"

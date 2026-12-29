@@ -1,0 +1,13 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "mock", "runtimeExecutable": "bun", "runtimeArgs": ["run", "mock"], "port": 4000 },
+    {
+      "name": "web-mock",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "bun run build && MS_CLIENT_ID=00000000-0000-0000-0000-000000000001 MS_AUTHORITY=http://localhost:4000/common MS_GRAPH_BASE=http://localhost:4000/v1.0 PORT=3100 bun start"],
+      "port": 3100
+    },
+    { "name": "dev", "runtimeExecutable": "bun", "runtimeArgs": ["run", "dev"], "port": 3000 }
+  ]
+}

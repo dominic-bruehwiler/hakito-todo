@@ -1,0 +1,8 @@
+# Supply-chain protection: never resolve a package version younger than 15 days.
+[install]
+minimumReleaseAge = 1296000
+exact = true
+
+[test]
+root = "./tests"
+preload = ["./tests/setup.ts"]

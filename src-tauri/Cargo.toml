@@ -1,0 +1,37 @@
+[package]
+name = "hakito"
+version = "0.1.0"
+edition = "2024"
+description = "Minimal to-do app that works offline, with optional Microsoft sync"
+
+[lib]
+name = "hakito_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "=2.8.1", features = [] }
+
+[dependencies]
+base64 = "=0.23.1"
+getrandom = "=0.4.4"
+keyring = "=4.2.0"
+reqwest = { version = "=0.13.5", features = ["json", "form"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+sha2 = "=0.11.3"
+tauri = { version = "=2.13.1", features = [] }
+tauri-plugin-notification = "=2.8.1"
+tauri-plugin-opener = "=2.7.3"
+tokio = { version = "=1.54.2", features = ["net", "io-util", "time", "sync"] }
+url = "=2.5.9"
+
+[target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
+tauri-plugin-single-instance = "=2.5.5"
+tauri-plugin-window-state = "=2.5.1"
+
+# Small binary, less memory.
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
